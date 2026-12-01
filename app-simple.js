@@ -1,10 +1,10 @@
 import { getTodayReminders } from './calendar-utils.js';
+import { mountGame } from './games.js';
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const KEY_GUESSES = 'solo-per-te-guesses-v1';
 const KEY_SEEN = 'solo-per-te-seen-v1';
 const KEY_CLUES = 'solo-per-te-clues-v1';
-const KEY_ALERTS = 'solo-per-te-open-alerts-v1';
 const KEY_ALERTS_SHOWN = 'solo-per-te-alerts-shown-v1';
 const fmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 let serverState = null;
@@ -12,10 +12,11 @@ let activeTab = new URLSearchParams(location.search).get('tab') || 'calendar';
 let editingGuessId = null;
 let activeDialogDay = null;
 let previousFocus = null;
+let disposeGame = null;
+const requiresGame = day => day >= 2 && day <= 24 && !seen.includes(day);
 let cachedClues = readLocal(KEY_CLUES, []);
 let guesses = readLocal(KEY_GUESSES, []);
 let seen = readLocal(KEY_SEEN, []);
-let alertsEnabled = localStorage.getItem(KEY_ALERTS) === 'yes';
 let shownAlerts = readLocal(KEY_ALERTS_SHOWN, []);
 let reminderTimer = null;
 let motionApi = null;
@@ -83,17 +84,11 @@ async function refreshState(initial = false) {
 
 function renderAll() {
   renderCalendar();
-  renderDaily();
   renderVault();
   renderGuesses();
   renderReveal();
 }
 function renderCalendar() {
-  const count = currentUnlocked();
-  const percent = Math.round(count / 24 * 100);
-  $('#progress-text').textContent = `${count} di 24 indizi sbloccati`;
-  $('#progress-fill').style.width = `${percent}%`;
-  $('#progress-track').setAttribute('aria-valuenow', String(count));
   const grid = $('#days-grid');
   grid.replaceChildren();
   const fragment = document.createDocumentFragment();
@@ -105,29 +100,46 @@ function renderCalendar() {
     button.className = `day-card ${!isUnlocked ? 'is-locked' : isRead ? 'is-read' : 'is-openable'} ${serverState?.todayDay === i ? 'is-today' : ''}`;
     button.type = 'button';
     button.dataset.day = String(i);
-    button.setAttribute('aria-label', `Giorno ${i}: ${!isUnlocked ? 'indizio bloccato' : isRead ? 'indizio letto, rileggilo' : 'indizio da leggere'}`);
+    button.setAttribute('aria-label', `Giorno ${i}: ${!isUnlocked ? 'indizio bloccato' : isRead ? 'indizio letto, rileggilo' : requiresGame(i) ? 'sfida disponibile' : 'indizio da leggere'}`);
     const number = document.createElement('span');
     number.className = 'day-number';
     number.textContent = String(i).padStart(2, '0');
     const bottom = document.createElement('span'); bottom.className = 'day-bottom';
     const status = document.createElement('span'); status.className = 'day-status';
-    status.textContent = !isUnlocked ? 'SEGRETO' : isRead ? 'LETTO' : 'APRIMI';
+    status.textContent = !isUnlocked ? 'SEGRETO' : isRead ? 'LETTO' : requiresGame(i) ? 'SFIDA' : 'APRIMI';
     const symbol = document.createElement('span'); symbol.className = 'day-mark'; symbol.setAttribute('aria-hidden', 'true');
     symbol.textContent = !isUnlocked ? '⌑' : isRead ? '♡' : '✦';
     bottom.append(status, symbol); button.append(number, bottom);
     button.addEventListener('click', () => isUnlocked ? openClue(i) : toast('Non ancora. Il momento giusto arriva a sorpresa.'));
     fragment.append(button);
   }
+  if (serverState?.revealAvailable) {
+    const finale = document.createElement('button');
+    finale.className = 'day-card is-openable is-christmas';
+    finale.type = 'button';
+    finale.setAttribute('aria-label', '25 dicembre: apri la sorpresa finale');
+    const number = document.createElement('span');
+    number.className = 'day-number';
+    number.textContent = '25';
+    const bottom = document.createElement('span');
+    bottom.className = 'day-bottom';
+    const label = document.createElement('span');
+    label.className = 'day-status';
+    label.textContent = 'BUON NATALE';
+    const icon = document.createElement('span');
+    icon.className = 'day-mark';
+    icon.textContent = '✦';
+    bottom.append(label, icon);
+    finale.append(number, bottom);
+    finale.addEventListener('click', () => showTab('reveal'));
+    fragment.append(finale);
+  }
   grid.append(fragment);
-}
-function renderDaily() {
-  const available = Boolean(serverState?.revealAvailable);
-  $('#christmas-tile').classList.toggle('d-none', !available);
 }
 function renderVault() {
   const list = $('#vault-list'); list.replaceChildren();
-  const unlocked = days().filter(d => d.unlocked && d.clue).sort((a,b) => b.day-a.day);
-  if (!unlocked.length) { list.append(emptyState('✧', 'Lo scrigno è ancora vuoto', 'I tuoi primi indizi compariranno qui appena sbloccati.')); return; }
+  const unlocked = days().filter(d => d.unlocked && d.clue && !requiresGame(d.day)).sort((a,b) => b.day-a.day);
+  if (!unlocked.length) { list.append(emptyState('✧', 'Lo scrigno è ancora vuoto', 'Gli indizi compariranno qui dopo aver superato le sfide del calendario.')); return; }
   for (const item of unlocked) {
     const box = document.createElement('article');box.className = 'vault-item';
     const date = document.createElement('span');date.className = 'vault-date';date.textContent = `${String(item.day).padStart(2, '0')} DICEMBRE`;
@@ -145,22 +157,58 @@ function emptyState(icon, headline, description) {
 function openClue(day) {
   const item = getDay(day);
   if (!item?.unlocked || !item.clue) return;
+  disposeGame?.(); disposeGame = null;
   activeDialogDay = day;
   previousFocus = document.activeElement;
   $('#clue-number').textContent = `INDIZIO N. ${String(day).padStart(2,'0')}`;
-  $('#clue-title').textContent = 'Un piccolo segreto';
-  $('#clue-text').textContent = item.clue;
   $('#clue-overlay').classList.remove('d-none');
   document.body.classList.add('modal-open');
-  $('#clue-dialog').focus();
-  if (!seen.includes(day)) { seen.push(day); saveLocal(KEY_SEEN, seen); renderCalendar(); renderDaily(); }
-  if (motionApi) motionApi.animate('#clue-dialog', {opacity:[0,1],scale:[.85,1],y:[20,0]}, {duration:.48,ease:[.16,1,.3,1]});
+  const dialog = $('#clue-dialog');
+  dialog.classList.remove('clue-celebrate');
+  if (requiresGame(day)) {
+    dialog.classList.add('game-mode');
+    $('#clue-title').textContent = 'Prima, una piccola sfida';
+    $('#clue-text').textContent = '';
+    $('#clue-text').classList.add('d-none');
+    $('#clue-done').classList.add('d-none');
+    $('#game-panel').classList.remove('d-none');
+    disposeGame = mountGame($('#game-panel'), day, () => revealClue(day, true));
+  } else revealClue(day, false);
+  dialog.scrollTop = 0;
+  dialog.focus();
+}
+function revealClue(day, celebrate) {
+  if (activeDialogDay !== day) return;
+  const item = getDay(day) || cachedClues.find(d=>d.day===day);
+  if (!item?.unlocked || !item.clue) { closeClue(); toast('Indizio non disponibile. Riprova.'); return; }
+  disposeGame?.(); disposeGame = null;
+  const dialog = $('#clue-dialog');
+  dialog.classList.remove('game-mode');
+  $('#game-panel').classList.add('d-none');
+  $('#clue-title').textContent = celebrate ? 'Ce l’hai fatta!' : 'Un piccolo segreto';
+  $('#clue-text').textContent = item.clue;
+  $('#clue-text').classList.remove('d-none');
+  $('#clue-done').classList.remove('d-none');
+  if (!seen.includes(day)) { seen.push(day); saveLocal(KEY_SEEN, seen); renderCalendar(); renderVault(); }
+  if (celebrate) {
+    dialog.classList.add('clue-celebrate');
+    const burst = document.createElement('div');burst.className='unlock-burst';burst.setAttribute('aria-hidden','true');
+    for(let i=0;i<18;i++){const star=document.createElement('span');star.textContent=i%3?'✦':'♡';star.style.setProperty('--angle',`${i*20}deg`);star.style.setProperty('--distance',`${65+(i%4)*16}px`);burst.append(star);}
+    dialog.append(burst);setTimeout(()=>burst.remove(),1400);
+  }
+  dialog.scrollTop = 0; dialog.focus();
 }
 function closeClue() {
+  disposeGame?.(); disposeGame = null;
+  $('#game-panel').classList.add('d-none');
+  $('#clue-text').textContent = '';
+  $('#clue-dialog').classList.remove('game-mode','clue-celebrate');
   $('#clue-overlay').classList.add('d-none');
   document.body.classList.remove('modal-open');
+  const day = activeDialogDay;
   activeDialogDay = null;
-  previousFocus?.focus?.();
+  if(previousFocus?.isConnected) previousFocus.focus();
+  else if(activeTab==='calendar' && day) $(`#days-grid [data-day="${day}"]`)?.focus();
 }
 function showTab(tab, scroll = true) {
   if (tab === 'reveal' && !serverState?.revealAvailable) {
@@ -249,7 +297,7 @@ function closeReminder() {
   panel.classList.add('d-none');
 }
 function checkTimedMessages() {
-  if (!alertsEnabled || pushActive || document.hidden) return;
+  if (pushActive || document.hidden) return;
   const due = getTodayReminders();
   const next = due.find(item => !shownAlerts.includes(item.key));
   if (!next) return;
@@ -321,10 +369,7 @@ async function enablePush() {
     await pushApi('subscribe',{subscription:subscription.toJSON()});
     pushSubscription = subscription;
     pushActive = true;
-    alertsEnabled = true;
-    localStorage.setItem(KEY_ALERTS,'yes');
     toast('Notifiche push attive. Riceverai gli indizi anche a telefono bloccato.');
-    renderDaily();
   } catch (error) {
     console.error('Attivazione push fallita',error);
     toast(error.message || 'Impossibile attivare le notifiche.');
@@ -354,8 +399,6 @@ async function updatePushStatus() {
     pushSubscription = sub;
     pushActive = Boolean(sub && result.registered && Notification.permission === 'granted');
     if (pushActive) {
-      alertsEnabled=true;
-      localStorage.setItem(KEY_ALERTS,'yes');
     }
     status.textContent=pushActive
       ? 'Notifiche push attive: riceverai gli avvisi anche con app chiusa e schermo bloccato.'
@@ -363,7 +406,6 @@ async function updatePushStatus() {
     button.textContent=pushActive?'Notifiche attive ♡':'Attiva le notifiche';
     test.disabled=!pushActive;
     button.disabled=pushBusy || pushActive;
-    renderDaily();
   } catch(error) {
     console.error('Servizio push non raggiungibile',error);
     pushActive=false;
@@ -389,10 +431,9 @@ function animateNodes(selector) {
 }
 function animateInitial() {
   animateNodes('.day-card');
-  animateNodes('.calendar-welcome > *');
 }
 function animateReveal() {
-  if (!motionApi) return;
+  if (!motionApi || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   animateNodes('.reveal-gift');
   motionApi.animate('.big-reveal-star',{rotate:[-10,15,-10],scale:[1,1.15,1]},{duration:4,repeat:Infinity});
 }
@@ -410,9 +451,11 @@ function wireEvents() {
   document.addEventListener('keydown',e => {
     if (e.key === 'Escape' && activeDialogDay !== null) closeClue();
     if (e.key === 'Tab' && activeDialogDay !== null) {
-      const focusables = [$('#close-clue'),$('#clue-done')];
-      if (e.shiftKey && document.activeElement === focusables[0]) {e.preventDefault();focusables[1].focus();}
-      if (!e.shiftKey && document.activeElement === focusables[1]) {e.preventDefault();focusables[0].focus();}
+      const focusables = [...$('#clue-dialog').querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(n => n.getClientRects().length);
+      if (!focusables.length) return;
+      const first=focusables[0],last=focusables[focusables.length-1];
+      if (e.shiftKey && (document.activeElement===first || document.activeElement===$('#clue-dialog'))) {e.preventDefault();last.focus();}
+      if (!e.shiftKey && document.activeElement===last) {e.preventDefault();first.focus();}
     }
   });
   $('#guess-form').addEventListener('submit',saveGuess);
@@ -420,7 +463,6 @@ function wireEvents() {
   $('#enable-push-settings').addEventListener('click',enablePush);
   $('#test-push-settings').addEventListener('click',testPush);
   $('#open-notifications').addEventListener('click', () => showTab('settings'));
-  $('#christmas-tile').addEventListener('click', () => showTab('reveal'));
   $('#reminder-close').addEventListener('click', closeReminder);
   document.addEventListener('visibilitychange',() => {if (!document.hidden) refreshState();});
   setInterval(() => {if (!document.hidden) refreshState();},60_000);

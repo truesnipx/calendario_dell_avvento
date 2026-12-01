@@ -25,36 +25,14 @@
   <div class="star-field" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
   <div id="app-view" class="app-shell">
-    <header class="topbar container-xl">
-      <div class="brand-mark" aria-hidden="true">✳</div>
-      <div class="brand-copy"><strong>solo per te</strong><span>IL NOSTRO DICEMBRE</span></div>
-      <button id="open-notifications" class="header-bell" type="button" aria-label="Notifiche e installazione" title="Notifiche">✉</button>
-    </header>
-
     <main class="container-xl app-main">
-      <section id="page-calendar" class="page-section home-calendar" aria-labelledby="page-title">
-        <div class="calendar-welcome">
-          <span class="calendar-eyebrow">DICEMBRE 2026 ✦ SOLO PER TE</span>
-          <h1 id="page-title">24 piccoli <em>segreti.</em></h1>
-          <p>Ogni casella ha il suo momento. Tocca quelle illuminate.</p>
-        </div>
-        <section class="calendar-section compact-calendar" aria-labelledby="calendar-heading">
-          <div class="calendar-title-row calendar-title-minimal">
-            <h2 id="calendar-heading">Il tuo calendario</h2>
-            <span class="progress-counter" id="progress-text" aria-live="polite">0 di 24 indizi sbloccati</span>
-          </div>
-          <div class="progress-track" role="progressbar" aria-label="Indizi sbloccati" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0" id="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
-          <div id="days-grid" class="days-grid" aria-label="Calendario dell'Avvento"></div>
-          <button id="christmas-tile" class="christmas-tile d-none" type="button">
-            <span aria-hidden="true">✦</span>
-            <span><strong>25 dicembre · Buon Natale</strong><small>La sorpresa finale ti aspetta. Tocca qui.</small></span>
-            <span aria-hidden="true">↗</span>
-          </button>
-        </section>
+      <section id="page-calendar" class="page-section home-calendar" aria-label="Calendario dell’Avvento">
+        <div id="days-grid" class="days-grid" aria-label="Calendario dell’Avvento, 24 giorni"></div>
       </section>
 
       <section id="page-vault" class="page-section d-none" aria-labelledby="vault-heading">
         <div class="interior-header"><div class="section-overline"><span class="overline-stroke"></span> OGNI INDIZIO RESTA CON TE</div><h1 id="vault-heading">Il tuo <em>scrigno.</em></h1><p>Tutti i piccoli segreti che hai già scoperto, custoditi qui.</p></div>
+        <button id="open-notifications" class="notifications-link" type="button" aria-label="Attiva le notifiche su iPhone"><span aria-hidden="true">✉</span> Attiva le notifiche</button>
         <div id="vault-list" class="vault-list"></div>
       </section>
 
@@ -101,6 +79,7 @@
       <div class="clue-eyebrow" id="clue-number">INDIZIO N. 01</div>
       <h2 id="clue-title">Un piccolo segreto</h2>
       <div class="clue-ornament" aria-hidden="true">✧ ─── ♡ ─── ✧</div>
+      <div id="game-panel" class="game-panel d-none"></div>
       <p id="clue-text"></p>
       <button class="btn-gold w-100" id="clue-done" type="button">Lo custodirò <span aria-hidden="true">♥</span></button>
       <span class="modal-footnote">OGNI MISTERO HA IL SUO MOMENTO</span>

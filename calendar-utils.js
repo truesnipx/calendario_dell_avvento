@@ -39,12 +39,14 @@ export function scheduleForDate(dateKey) {
   return { clueMinute, teaseMinute, teaserIndex: (slotFor(dateKey, 'frase') / 5) % teasingMessages.length };
 }
 
+export const photoFor = (day, teaser = false) => ((day - 1 + (teaser ? 4 : 0)) % 9) + 1;
+
 export function getTodayReminders(date = new Date()) {
   const clock = romeClock(date);
   if (clock.year !== YEAR || clock.month !== 12 || clock.day < 1 || clock.day > 24) return [];
   const timings = scheduleForDate(clock.dateKey);
   return [
-    { key:`${clock.dateKey}:clue`, minute:timings.clueMinute, title:'Il tuo indizio è pronto ✦', message:'Un piccolo segreto è appena stato sbloccato.', photo: ((clock.day - 1) % 3) + 1 },
-    { key:`${clock.dateKey}:tease`, minute:timings.teaseMinute, title:'Ti stavo pensando ♡', message:teasingMessages[timings.teaserIndex], photo: ((clock.day + 1) % 3) + 1, teaser:true }
+    { key:`${clock.dateKey}:clue`, minute:timings.clueMinute, title:'Il tuo indizio è pronto ✦', message:'Un piccolo segreto è appena stato sbloccato.', photo: photoFor(clock.day) },
+    { key:`${clock.dateKey}:tease`, minute:timings.teaseMinute, title:'Ti stavo pensando ♡', message:teasingMessages[timings.teaserIndex], photo: photoFor(clock.day, true), teaser:true }
   ].filter(item => clock.minuteOfDay >= item.minute && clock.minuteOfDay <= 23 * 60);
 }

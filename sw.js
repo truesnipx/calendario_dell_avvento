@@ -1,10 +1,10 @@
-const CACHE = 'solo-per-te-v6-finale';
-const APP_FILES = ['/', '/index.html', '/styles.css', '/app-simple.js', '/calendar-data.js', '/calendar-utils.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/badge-96.png', '/icons/notifica-1.png', '/icons/notifica-2.png', '/icons/notifica-3.png'];
+const CACHE = 'solo-per-te-v8-giochi';
+const APP_FILES = ['/', '/index.html', '/styles.css', '/app-simple.js', '/calendar-data.js', '/calendar-utils.js', '/games.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/badge-96.png', '/icons/notifica-1.png', '/icons/notifica-2.png', '/icons/notifica-3.png', '/icons/notifica-4.png', '/icons/notifica-5.png', '/icons/notifica-6.png', '/icons/notifica-7.png', '/icons/notifica-8.png', '/icons/notifica-9.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all([clients.claim(), caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))]));
+  event.waitUntil(Promise.all([clients.claim(), caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('solo-per-te-') && k !== CACHE).map(k => caches.delete(k))))]));
 });
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
@@ -18,9 +18,13 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let data = {title:'Un piccolo segreto',body:'Apri il calendario per scoprire di più.',url:'/',tag:'avvento'};
   try { if (event.data) data = {...data,...event.data.json()}; } catch {}
-  const icon = /^\/icons\/notifica-[123]\.png$/.test(data.icon || '') ? data.icon : '/icons/notifica-1.png';
+  // Rotazione delle immagini anche quando il backend usa ancora i tre vecchi percorsi.
+  const day = Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',day:'numeric'}).format(new Date()));
+  const teaser = /messagg|teas|pensando/i.test(`${data.tag} ${data.title}`);
+  const photo = ((day - 1 + (teaser ? 4 : 0)) % 9) + 1;
+  const icon = `/icons/notifica-${photo}.png`;
   event.waitUntil(self.registration.showNotification(data.title, {
-    body:data.body, icon, badge:'/icons/badge-96.png', tag:data.tag,
+    body:data.body, icon, image:icon, badge:'/icons/badge-96.png', tag:data.tag,
     data:{url:data.url || '/'}, vibrate:[100,50,100]
   }));
 });
