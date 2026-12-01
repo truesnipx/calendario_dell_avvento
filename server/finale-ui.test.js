@@ -25,8 +25,8 @@ test('il pulsante notifiche resta accessibile', () => {
   assert.match(app, /showTab\('settings'\)/);
 });
 
-test('la casella del 25 dicembre compare nella griglia', () => {
-  assert.match(app, /is-christmas/);
-  assert.match(app, /showTab\('reveal'\)/);
-  assert.doesNotMatch(app, /getElementById\('christmas-tile'\)|\$\('#christmas-tile'\)/);
+test('il 25 dicembre compare soltanto il link scopri quando autorizzato dal server', () => {
+  assert.match(app, /if\s*\(serverState\?\.revealAvailable\s*&&\s*serverState\.finalUrl\)\s*\{\s*const finale\s*=\s*document\.createElement\('a'\);\s*finale\.className\s*=\s*'day-card is-openable is-christmas final-link';\s*finale\.textContent\s*=\s*'scopri';\s*finale\.href\s*=\s*serverState\.finalUrl;\s*fragment\.append\(finale\);\s*\}/);
+  assert.doesNotMatch(app, /showTab\('reveal'\)|getElementById\('christmas-tile'\)|\$\('#christmas-tile'\)/);
+  assert.doesNotMatch(html, /id="page-reveal"/);
 });
