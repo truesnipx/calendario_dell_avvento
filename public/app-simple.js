@@ -4,8 +4,6 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 const KEY_GUESSES = 'solo-per-te-guesses-v1';
 const KEY_SEEN = 'solo-per-te-seen-v1';
 const KEY_CLUES = 'solo-per-te-clues-v1';
-const KEY_ALERTS = 'solo-per-te-open-alerts-v1';
-const KEY_TEASING = 'solo-per-te-open-teasing-v1';
 const KEY_ALERTS_SHOWN = 'solo-per-te-alerts-shown-v1';
 const fmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 let serverState = null;
@@ -16,8 +14,6 @@ let previousFocus = null;
 let cachedClues = readLocal(KEY_CLUES, []);
 let guesses = readLocal(KEY_GUESSES, []);
 let seen = readLocal(KEY_SEEN, []);
-let alertsEnabled = localStorage.getItem(KEY_ALERTS) === 'yes';
-let teasingEnabled = localStorage.getItem(KEY_TEASING) !== 'no';
 let shownAlerts = readLocal(KEY_ALERTS_SHOWN, []);
 let reminderTimer = null;
 let motionApi = null;
@@ -79,24 +75,17 @@ async function refreshState(initial = false) {
     showApp();
     renderAll();
     if (initial) showTab(['calendar','vault','guesses','settings'].includes(activeTab) ? activeTab : 'calendar', false);
-    toast('Servizio calendario non raggiungibile. Verifica che Netlify abbia pubblicato anche le Functions.');
+    toast('Non riesco ad aggiornare i segreti. Controlla la connessione e riprova.');
   } finally { refreshing = false; }
 }
 
 function renderAll() {
   renderCalendar();
-  renderDaily();
   renderVault();
   renderGuesses();
   renderReveal();
 }
 function renderCalendar() {
-  const count = currentUnlocked();
-  const percent = Math.round(count / 24 * 100);
-  $('#progress-text').textContent = `${count} di 24 indizi sbloccati`;
-  $('#progress-percent').textContent = `${percent}%`;
-  $('#progress-fill').style.width = `${percent}%`;
-  $('#progress-track').setAttribute('aria-valuenow', String(count));
   const grid = $('#days-grid');
   grid.replaceChildren();
   const fragment = document.createDocumentFragment();
@@ -121,41 +110,28 @@ function renderCalendar() {
     button.addEventListener('click', () => isUnlocked ? openClue(i) : toast('Non ancora. Il momento giusto arriva a sorpresa.'));
     fragment.append(button);
   }
-  grid.append(fragment);
-}
-function renderDaily() {
-  const day = serverState?.todayDay;
-  const item = day ? getDay(day) : null;
-  const revealAvailable = serverState?.revealAvailable;
-  const btn = $('#daily-open-btn');
-  btn.disabled = true;
-  btn.onclick = null;
-  if (revealAvailable) {
-    $('#daily-overline').textContent = 'IL GRAN FINALE';
-    $('#daily-headline').textContent = 'Buon Natale, amore mio.';
-    $('#daily-desc').textContent = 'È arrivato il momento di scoprire ogni cosa.';
-    btn.disabled = false;
-    btn.onclick = () => showTab('reveal');
-  } else if (item?.unlocked) {
-    $('#daily-overline').textContent = `GIORNO ${String(day).padStart(2,'0')} · SBLOCCATO`;
-    $('#daily-headline').textContent = seen.includes(day) ? 'Vuoi rileggere il segreto di oggi?' : 'C’è un segreto che ti aspetta.';
-    $('#daily-desc').textContent = 'Una piccola tessera del nostro mistero è pronta.';
-    btn.disabled = false;
-    btn.onclick = () => openClue(day);
-  } else if (day) {
-    $('#daily-overline').textContent = `GIORNO ${String(day).padStart(2,'0')} · IN ATTESA`;
-    $('#daily-headline').textContent = 'Ti farò una sorpresa oggi.';
-    $('#daily-desc').textContent = 'L’ora è un segreto. Potrebbe essere in qualsiasi momento tra le 09:00 e le 23:00.';
-  } else if (serverState?.dateKey >= '2026-12-25') {
-    $('#daily-overline').textContent = 'IL NOSTRO NATALE';
-    $('#daily-headline').textContent = 'La sorpresa è quasi tua.';
-    $('#daily-desc').textContent = 'Il 25 dicembre dalle 09:00 troverai la risposta.';
-  } else {
-    $('#daily-overline').textContent = 'PICCOLI MISTERI';
-    $('#daily-headline').textContent = 'Tutti i segreti hanno il loro tempo.';
-    $('#daily-desc').textContent = 'Torna a scoprire il calendario quando vuoi.';
+  if (serverState?.revealAvailable) {
+    const finale = document.createElement('button');
+    finale.className = 'day-card is-openable is-christmas';
+    finale.type = 'button';
+    finale.setAttribute('aria-label', '25 dicembre: apri la sorpresa finale');
+    const number = document.createElement('span');
+    number.className = 'day-number';
+    number.textContent = '25';
+    const bottom = document.createElement('span');
+    bottom.className = 'day-bottom';
+    const label = document.createElement('span');
+    label.className = 'day-status';
+    label.textContent = 'BUON NATALE';
+    const icon = document.createElement('span');
+    icon.className = 'day-mark';
+    icon.textContent = '✦';
+    bottom.append(label, icon);
+    finale.append(number, bottom);
+    finale.addEventListener('click', () => showTab('reveal'));
+    fragment.append(finale);
   }
-  $('#notification-promo').classList.toggle('d-none', alertsEnabled);
+  grid.append(fragment);
 }
 function renderVault() {
   const list = $('#vault-list'); list.replaceChildren();
@@ -186,7 +162,7 @@ function openClue(day) {
   $('#clue-overlay').classList.remove('d-none');
   document.body.classList.add('modal-open');
   $('#clue-dialog').focus();
-  if (!seen.includes(day)) { seen.push(day); saveLocal(KEY_SEEN, seen); renderCalendar(); renderDaily(); }
+  if (!seen.includes(day)) { seen.push(day); saveLocal(KEY_SEEN, seen); renderCalendar(); }
   if (motionApi) motionApi.animate('#clue-dialog', {opacity:[0,1],scale:[.85,1],y:[20,0]}, {duration:.48,ease:[.16,1,.3,1]});
 }
 function closeClue() {
@@ -262,12 +238,7 @@ function renderReveal() {
     card.append(icon,eyebrow,h2,desc);gifts.append(card);
   }
   $('#reveal-outro').textContent = data.outro;
-  if (!$('[data-tab="reveal"]')) {
-    const btn = document.createElement('button');btn.type='button';btn.className='nav-item';btn.dataset.tab='reveal';
-    btn.innerHTML = '<span class="nav-symbol" aria-hidden="true">✦</span><span>Regali</span>';
-    btn.addEventListener('click', () => showTab('reveal'));
-    $('.bottom-nav-inner').append(btn);
-  }
+
 }
 // Le notifiche di sistema usano Push API + Service Worker + Netlify Functions.
 // Quando il browser non consente i push, rimangono gli avvisi nell'app aperta.
@@ -287,9 +258,9 @@ function closeReminder() {
   panel.classList.add('d-none');
 }
 function checkTimedMessages() {
-  if (!alertsEnabled || pushActive || document.hidden) return;
+  if (pushActive || document.hidden) return;
   const due = getTodayReminders();
-  const next = due.find(item => !shownAlerts.includes(item.key) && (!item.teaser || teasingEnabled));
+  const next = due.find(item => !shownAlerts.includes(item.key));
   if (!next) return;
   shownAlerts = [...shownAlerts.filter(key=>key.startsWith('2026-12-')).slice(-60), next.key];
   saveLocal(KEY_ALERTS_SHOWN, shownAlerts);
@@ -337,7 +308,7 @@ async function enablePush() {
     toast('Su iPhone: apri Safari, Condividi → Aggiungi alla schermata Home, poi apri l’app dall’icona.');
     return;
   }
-  if (pushActive) { await disablePush(); return; }
+  if (pushActive) { toast('I messaggini sono già attivi ♡'); return; }
   pushBusy = true;
   const button = $('#enable-push-settings');
   button.disabled = true;
@@ -356,40 +327,13 @@ async function enablePush() {
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(publicKey)});
     }
-    await pushApi('subscribe',{subscription:subscription.toJSON(),teasing:teasingEnabled});
+    await pushApi('subscribe',{subscription:subscription.toJSON()});
     pushSubscription = subscription;
     pushActive = true;
-    alertsEnabled = true;
-    localStorage.setItem(KEY_ALERTS,'yes');
     toast('Notifiche push attive. Riceverai gli indizi anche a telefono bloccato.');
-    renderDaily();
   } catch (error) {
     console.error('Attivazione push fallita',error);
     toast(error.message || 'Impossibile attivare le notifiche.');
-  } finally {
-    pushBusy=false;
-    await updatePushStatus();
-  }
-}
-async function disablePush() {
-  pushBusy=true;
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = pushSubscription || await registration.pushManager.getSubscription();
-    if (subscription) {
-      await pushApi('unsubscribe',{endpoint:subscription.endpoint});
-      await subscription.unsubscribe();
-    }
-    pushActive=false;
-    pushSubscription=null;
-    alertsEnabled=false;
-    localStorage.setItem(KEY_ALERTS,'no');
-    closeReminder();
-    toast('Notifiche disattivate.');
-    renderDaily();
-  } catch(error) {
-    console.error(error);
-    toast('Impossibile disattivare le notifiche: '+error.message);
   } finally {
     pushBusy=false;
     await updatePushStatus();
@@ -399,8 +343,6 @@ async function updatePushStatus() {
   const status = $('#push-status');
   const button = $('#enable-push-settings');
   const test = $('#test-push-settings');
-  $('#teasing-toggle').disabled = false;
-  $('#teasing-toggle').checked = teasingEnabled;
   if (!supportsPush()) {
     status.textContent='Questo browser non supporta le notifiche push. Su iPhone serve iOS 16.4+.';
     button.disabled=true;test.disabled=true;
@@ -418,20 +360,17 @@ async function updatePushStatus() {
     pushSubscription = sub;
     pushActive = Boolean(sub && result.registered && Notification.permission === 'granted');
     if (pushActive) {
-      alertsEnabled=true;
-      localStorage.setItem(KEY_ALERTS,'yes');
     }
     status.textContent=pushActive
       ? 'Notifiche push attive: riceverai gli avvisi anche con app chiusa e schermo bloccato.'
-      : 'Notifiche disattivate. Tocca Attiva e autorizza iOS.';
-    button.textContent=pushActive?'Disattiva notifiche':'Attiva notifiche push';
+      : 'Per ricevere le sorprese, tocca Attiva e consenti le notifiche.';
+    button.textContent=pushActive?'Notifiche attive ♡':'Attiva le notifiche';
     test.disabled=!pushActive;
-    button.disabled=pushBusy;
-    renderDaily();
+    button.disabled=pushBusy || pushActive;
   } catch(error) {
     console.error('Servizio push non raggiungibile',error);
     pushActive=false;
-    status.textContent='Il servizio push non risponde. Carica su Netlify il progetto completo da GitHub (non solo la cartella public).';
+    status.textContent='Le notifiche non sono disponibili ora. Riprova tra poco.';
     button.textContent='Riprova attivazione';
     button.disabled=pushBusy; test.disabled=true;
   }
@@ -446,15 +385,6 @@ async function testPush() {
   } catch(error) {toast(error.message || 'Invio del test non riuscito.');}
   finally {button.disabled=false;}
 }
-async function toggleTeasing(value) {
-  teasingEnabled = Boolean(value);
-  localStorage.setItem(KEY_TEASING, teasingEnabled ? 'yes' : 'no');
-  if (pushActive && pushSubscription) {
-    try { await pushApi('preferences',{endpoint:pushSubscription.endpoint,teasing:teasingEnabled}); }
-    catch(error) { toast('Preferenza salvata sul telefono, ma non sincronizzata: '+error.message); return; }
-  }
-  toast(teasingEnabled ? 'Messaggi extra attivati.' : 'Messaggi extra disattivati.');
-}
 function animateNodes(selector) {
   if (!motionApi || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const nodes = $$(selector);
@@ -462,8 +392,6 @@ function animateNodes(selector) {
 }
 function animateInitial() {
   animateNodes('.day-card');
-  animateNodes('.hero-copy > *');
-  if (motionApi) motionApi.animate('.envelope',{rotate:[-7,1,-7],y:[0,-8,0]},{duration:5,repeat:Infinity,ease:'easeInOut'});
 }
 function animateReveal() {
   if (!motionApi) return;
@@ -491,10 +419,9 @@ function wireEvents() {
   });
   $('#guess-form').addEventListener('submit',saveGuess);
   $('#guess-input').addEventListener('input',updateCounter);
-  $('#enable-push-promo').addEventListener('click',enablePush);
   $('#enable-push-settings').addEventListener('click',enablePush);
   $('#test-push-settings').addEventListener('click',testPush);
-  $('#teasing-toggle').addEventListener('change',e => toggleTeasing(e.target.checked));
+  $('#open-notifications').addEventListener('click', () => showTab('settings'));
   $('#reminder-close').addEventListener('click', closeReminder);
   document.addEventListener('visibilitychange',() => {if (!document.hidden) refreshState();});
   setInterval(() => {if (!document.hidden) refreshState();},60_000);

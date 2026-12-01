@@ -1,5 +1,4 @@
 // Indizi e regali non sono distribuiti nel bundle pubblico.
-// Versione statica: questi testi sono nel JavaScript pubblico. Il calendario li mostra soltanto quando scatta il giorno e l’orario.
 export const clues = [
   'Ci sono sorprese che occupano pochissimo spazio… e altre che riempiono un’intera giornata.',
   'Una scatola non basta a contenere tutto quello che sto preparando.',

@@ -1,4 +1,4 @@
-const CACHE = 'solo-per-te-v5-push-netlify';
+const CACHE = 'solo-per-te-v7-solo-calendario';
 const APP_FILES = ['/', '/index.html', '/styles.css', '/app-simple.js', '/calendar-data.js', '/calendar-utils.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/badge-96.png', '/icons/notifica-1.png', '/icons/notifica-2.png', '/icons/notifica-3.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));

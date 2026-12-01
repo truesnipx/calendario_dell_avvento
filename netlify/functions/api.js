@@ -35,16 +35,14 @@ export default async function handler(request) {
       return json({ pushReady:true, publicKey });
     }
     if (request.method === 'POST' && path === '/push/subscribe') {
-      const { subscription, teasing } = await bodyOf(request);
+      const { subscription } = await bodyOf(request);
       if (!validSubscription(subscription)) return json({error:'Sottoscrizione push non valida'},400);
       await vapidPair();
       const existing = await getSubscription(subscription.endpoint);
       const now = new Date().toISOString();
       await putSubscription({
         subscription,
-        createdAt: existing?.createdAt || now,
-        teasing: typeof teasing === 'boolean' ? teasing : existing?.teasing ?? true,
-        teasingSince: typeof teasing === 'boolean' && teasing ? now : existing?.teasingSince || now
+        createdAt: existing?.createdAt || now
       });
       return json({ok:true});
     }
@@ -52,17 +50,7 @@ export default async function handler(request) {
       const endpoint = new URL(request.url).searchParams.get('endpoint') || '';
       if (!endpoint || endpoint.length > 2000) return json({registered:false});
       const record = await getSubscription(endpoint);
-      return json({ registered: Boolean(record), teasing: record?.teasing ?? true });
-    }
-    if (request.method === 'POST' && path === '/push/preferences') {
-      const { endpoint, teasing } = await bodyOf(request);
-      if (typeof endpoint !== 'string' || endpoint.length > 2000 || typeof teasing !== 'boolean') return json({error:'Dati non validi'},400);
-      const record = await getSubscription(endpoint);
-      if (!record) return json({error:'Dispositivo non registrato'},404);
-      record.teasing = teasing;
-      if (teasing) record.teasingSince = new Date().toISOString();
-      await putSubscription(record);
-      return json({ok:true});
+      return json({ registered: Boolean(record) });
     }
     if (request.method === 'POST' && path === '/push/unsubscribe') {
       const { endpoint } = await bodyOf(request);

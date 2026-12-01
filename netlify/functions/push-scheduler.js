@@ -17,7 +17,6 @@ async function deliver(type, dateKey, minute, message, subscriptions) {
   for (const record of subscriptions) {
     const endpoint = record.subscription.endpoint;
     if (new Date(record.createdAt).getTime() > dueAt) continue;
-    if (type === 'tease' && (!record.teasing || new Date(record.teasingSince || record.createdAt).getTime() > dueAt)) continue;
     try {
       if (await wasSent(dateKey, type, endpoint)) continue;
       await webpush.sendNotification(record.subscription, JSON.stringify(message), {TTL: 1800, urgency:'normal'});
