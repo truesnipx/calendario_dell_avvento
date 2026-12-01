@@ -1,29 +1,25 @@
-# Solo per te — versione definitiva (Netlify + notifiche push)
+# Solo per te — v9 (frontend + backend)
 
-Questa versione è quella **senza password**, per la tua ragazza. La **pagina principale contiene soltanto il calendario**: niente blocchi promozionali, anteprime, biglietti o menu tecnici. Gli indizi già sbloccati sono in **Indizi**, le supposizioni personali in **Teorie**. L'icona della busta nell'intestazione apre le notifiche e le istruzioni iPhone.
+Aggiornamento completo per il sito Netlify esistente. NON è stato effettuato alcun deploy. Il codice sorgente backend è stato ricostruito a partire dai file verificati nel branch `main` di `truesnipx/calendario_dell_avvento`; il frontend deriva dallo ZIP v8 approvato.
 
-## Notifiche
+## Installazione / aggiornamento
 
-- Tutti i giorni dal 1° al 24 dicembre 2026: un nuovo indizio e un messaggio extra a orari deterministici casuali nella fascia 09:00–22:55 (Europe/Rome).
-- I messaggi extra **non hanno più un interruttore separato**: chi attiva le notifiche riceve entrambi i tipi di messaggio. Il calendario funziona anche senza consentire le notifiche.
-- Chi riceve il regalo mantiene comunque il controllo di sistema su tutte le notifiche tramite le impostazioni del proprio iPhone. Non si può impedire il rifiuto o la revoca dei permessi di notifica iOS.
-- 25 dicembre dalle 09:00: compare la casella finale che presenta gli orecchini Luca Barra e il viaggio a Disneyland Paris dell'8 gennaio 2027, per entrambi i parchi. Le notifiche del 25 dicembre segnalano la sorpresa.
-- Le tre foto sono usate nei contenuti delle notifiche dove supportate; iPhone può mostrare soltanto l'icona installata della PWA.
+1. Conservare un backup della repository e del deploy precedente. La repository verificata è pubblica: renderla privata prima di caricare questo codice se non si desidera esporre indizi, risposte, numero WhatsApp o fotografie. La cronologia precedente può comunque contenere la vecchia sorpresa.
+2. Estrarre questo archivio e utilizzare i file alla radice del progetto Git esistente, mantenendo `.git`. Il sito pubblica `public/`; le funzioni Netlify si trovano in `netlify/functions/` e i moduli privati in `server/`. Non caricare la sola cartella `public/` tramite drag-and-drop: in tal modo non si compila il backend. Evitare di mantenere vecchie copie duplicate nella radice (in particolare il precedente `content.js`, che contiene la vecchia sorpresa).
+3. Verificare `npm install` e `npm test` con Node >=20. La configurazione Netlify esegue `npm run build`, che lancia i test, pubblica `public/` e compila le funzioni.
+4. Quando si intende pubblicare, aggiornare il progetto Git collegato allo STESSO sito Netlify. Non creare un sito nuovo e non cancellare gli store Netlify Blobs. Le chiavi VAPID, le sottoscrizioni push, il registro degli invii e quello dei test mantengono gli identificatori originali; la nuova persistenza delle sfide usa uno store separato. Attenzione: il push al branch di produzione può attivare automaticamente un deploy.
+5. Dopo il deploy, controllare `/health`, un aggiornamento dell'app, lo stato delle notifiche e il passaggio da sfida a indizio su iPhone. Non disinstallare la PWA o cancellare i dati del browser se si vogliono mantenere teorie e progressi locali.
 
-## Come aggiornare il sito già funzionante
+## Comportamento
 
-1. Estrai questo ZIP. In GitHub apri `truesnipx/calendario_dell_avvento` (repository **Private** per non svelare i regali).
-2. In **Code → Add file → Upload files** carica **tutto il contenuto** della cartella estratta, inclusi `netlify.toml`, `package.json`, `public`, `netlify/functions` e `server`, sovrascrivendo i file omonimi.
-3. Premi **Commit changes** nel ramo `main` e controlla su Netlify che il nuovo deploy sia **Published**. Questo va fatto tramite GitHub: il caricamento manuale di `public` da solo non installa le Functions né lo scheduler.
-4. Apri `https://buonataleamore.netlify.app` (o il dominio assegnato) su iPhone. Da Safari usa **Condividi → Aggiungi alla schermata Home**, quindi apri l'app dall'icona. Tocca la **busta** in alto e **Attiva le notifiche**, accetta il permesso iOS. Puoi utilizzare **Mandami una prova ♡** per verificare la ricezione.
-5. Se l'iPhone mostra ancora la vecchia interfaccia, chiudi e riapri la PWA: la nuova versione del service worker aggiorna la cache. Se necessario, ricarica una volta in Safari.
+- 1 dicembre: orario storico invariato, nessun gioco obbligatorio. Dal 2 al 24 dicembre: orari pseudocasuali deterministici tra 00:10 e 23:00 inclusi, a intervalli di 5 minuti, Europe/Rome. Funzione schedulata ogni 5 minuti in UTC, sincronizzata con lo stesso algoritmo. La consegna effettiva dipende da Netlify, rete e sistema operativo.
+- 23 sfide obbligatorie dal 2 al 24, 24 configurazioni totali, sei tipologie, quattro livelli; il giorno 1 è di riserva. La risposta API non contiene il testo dell'indizio finché il server non verifica la soluzione e salva il risultato. Il dispositivo usa un identificatore casuale persistente, non un account. La verifica richiede connessione. I giochi non sono progettati per impedire qualsiasi manomissione di un utente tecnico; memory e sequenza visiva richiedono dati della sfida sul client.
+- Le ipotesi e lo stato di lettura locale utilizzano le chiavi precedenti. Il primo indizio già memorizzato viene migrato. Se altri indizi erano già letti con una versione priva della verifica server, per ottenerli dalla nuova API è necessario completare la relativa sfida: il server non può attestare retroattivamente un progresso locale. Gli archivi locali precedenti non vengono cancellati.
+- Le nove foto vengono alternate negli avvisi e nei payload push; iOS può non visualizzare immagini personalizzate nelle notifiche di sistema.
+- Dal 25 dicembre alle 09:00 compare soltanto il pulsante `scopri` al termine del calendario. La precedente rivelazione è rimossa dal sorgente attivo. Il link apre la chat WhatsApp con il messaggio già scritto; l'utente deve premere Invia. Nessuna trasmissione automatica del messaggio.
 
-**Non serve configurare** `ACCESS_CODE`, `SESSION_SECRET` o le chiavi VAPID: la precedente implementazione Netlify Push le gestisce automaticamente. Non cancellare i Netlify Blobs che conservano chiavi e iscrizioni: quest'aggiornamento li riutilizza.
+## Verifiche svolte
 
-## Verifiche
-
-`npm test` verifica il calendario, le date, il blocco dei regali e la struttura delle notifiche. La ricezione reale su iOS e l'effettiva esecuzione delle Netlify Scheduled Functions devono essere verificate nel sito pubblicato. Le notifiche richiedono permesso esplicito, rete e sistema push attivo; iOS può ritardarne o impedirne la consegna.
-
-## Privacy
-
-Le foto pubblicate nel sito sono accessibili a chi conosce i loro URL. I testi delle sorprese future rimangono nel codice server del repository: rendilo privato. Le supposizioni restano in `localStorage` sul dispositivo, non vengono inviate al server e possono andare perse se l'app viene eliminata o i suoi dati vengono cancellati.
+- `npm test`: 5 gruppi di test, con controllo dei 24 giochi e degli orari di tutti i giorni. Controllo sintattico dei JavaScript.
+- Integrazione API e scheduler testati con mock di Netlify Blobs e web-push (verifica temporale, risposta errata/corretta, isolamento dispositivi, persistenza simulata, deduplicazione delle notifiche e finale).
+- Non verificati: build Netlify con dipendenze reali, consegna push reale, browser su iPhone. Il browser Chromium di questo ambiente ha bloccato l'accesso locale; nessun test UI end-to-end riuscito in questa sessione.

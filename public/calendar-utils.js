@@ -27,24 +27,29 @@ export function slotFor(dateKey, type) {
   value ^= value >>> 16;
   value = Math.imul(value, 2246822507);
   value ^= value >>> 13;
-  return 9 * 60 + (value >>> 0) % (14 * 12) * 5; // 09:00 - 22:55
+  const legacy = dateKey < "2026-12-02"; // Mantiene gli orari già pubblicati del 1 dicembre.
+  return legacy ? 540 + (value >>> 0) % 168 * 5 : 10 + (value >>> 0) % 275 * 5; // 00:10 - 23:00 inclusi
 }
 
 export function scheduleForDate(dateKey) {
   const clueMinute = slotFor(dateKey, 'indizio');
   let teaseMinute = slotFor(dateKey, 'messaggino');
   if (Math.abs(teaseMinute - clueMinute) < 70) {
-    teaseMinute = 540 + ((teaseMinute - 540 + 180) % 840);
+    const start = dateKey < "2026-12-02" ? 540 : 10;
+    const span = dateKey < "2026-12-02" ? 840 : 1375;
+    teaseMinute = start + ((teaseMinute - start + 180) % span);
   }
   return { clueMinute, teaseMinute, teaserIndex: (slotFor(dateKey, 'frase') / 5) % teasingMessages.length };
 }
+
+export const photoFor = (day, teaser = false) => ((day - 1 + (teaser ? 4 : 0)) % 9) + 1;
 
 export function getTodayReminders(date = new Date()) {
   const clock = romeClock(date);
   if (clock.year !== YEAR || clock.month !== 12 || clock.day < 1 || clock.day > 24) return [];
   const timings = scheduleForDate(clock.dateKey);
   return [
-    { key:`${clock.dateKey}:clue`, minute:timings.clueMinute, title:'Il tuo indizio è pronto ✦', message:'Un piccolo segreto è appena stato sbloccato.', photo: ((clock.day - 1) % 3) + 1 },
-    { key:`${clock.dateKey}:tease`, minute:timings.teaseMinute, title:'Ti stavo pensando ♡', message:teasingMessages[timings.teaserIndex], photo: ((clock.day + 1) % 3) + 1, teaser:true }
+    { key:`${clock.dateKey}:clue`, minute:timings.clueMinute, title:'Il tuo indizio è pronto ✦', message:'Un piccolo segreto è appena stato sbloccato.', photo: photoFor(clock.day) },
+    { key:`${clock.dateKey}:tease`, minute:timings.teaseMinute, title:'Ti stavo pensando ♡', message:teasingMessages[timings.teaserIndex], photo: photoFor(clock.day, true), teaser:true }
   ].filter(item => clock.minuteOfDay >= item.minute && clock.minuteOfDay <= 23 * 60);
 }

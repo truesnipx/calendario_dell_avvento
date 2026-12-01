@@ -65,3 +65,70 @@
   .home-calendar .days-grid { gap:7px; }
   .home-calendar .day-card { min-height:96px; }
 }
+
+/* v8 · Area sicura iOS, griglia flessibile e sfide. */
+.clue-overlay {padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));overflow:auto;}
+.clue-dialog {max-height:100%;overflow:auto;overscroll-behavior:contain;animation:dialog-enter .35s ease both;}
+@keyframes dialog-enter {from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.day-card.is-openable {animation:gold-pulse 3.2s ease-in-out infinite;}
+@keyframes gold-pulse {0%,100%{box-shadow:inset 0 0 24px #f6d79e14,0 6px 25px #00000020}50%{box-shadow:inset 0 0 28px #f6d79e25,0 0 18px #e8c99435}}
+.star-field i {animation:star-drift 5s ease-in-out infinite alternate;}
+.star-field i:nth-child(2n){animation-delay:-2.5s}
+@keyframes star-drift{to{opacity:.8;transform:translateY(-8px)}}
+.game-mode {padding:25px 24px 20px;}
+.game-mode .clue-deco {font-size:30px;margin:0 0 8px;}
+.game-mode h2 {font-size:25px;margin:6px 0;}
+.game-mode .clue-ornament {margin-bottom:13px;}
+.game-mode .modal-footnote {margin-top:12px;}
+.game-panel {text-align:center;min-width:0;}
+.game-level {color:var(--gold);font-size:10px;letter-spacing:.13em;}
+.game-name {font:400 23px 'Playfair Display',Georgia,serif;margin:6px 0 9px;}
+.game-question,.game-feedback,.game-hint,.game-count {font-size:13px;line-height:1.45;margin:8px 0;color:#e0d4df;}
+.game-prompt {font:400 19px/1.45 'Playfair Display',Georgia,serif;padding:11px 8px;color:var(--cream);overflow-wrap:anywhere;}
+.game-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0;}
+.game-option,.memory-card,.visual-cell {border:1px solid #e8c99466;background:#34263c;color:var(--gold-bright);border-radius:11px;min-height:44px;padding:8px;transition:background .16s,transform .16s;touch-action:manipulation;}
+.game-option:active,.memory-card:active,.visual-cell:active {transform:scale(.97);}
+.game-panel button:focus-visible,.game-input:focus-visible {outline:2px solid var(--gold);outline-offset:3px;}
+.game-form {display:flex;flex-direction:column;gap:8px;}
+.game-input {min-width:0;width:100%;padding:10px;border:1px solid #e8c99466;border-radius:10px;color:var(--cream);background:#20192c;text-align:center;font-size:16px;}
+.game-input::placeholder {color:#b6a4ba;}
+.game-feedback:empty {display:none;}
+.game-error {color:#f2b5b5;}
+.game-hint {color:var(--gold-bright);background:#e8c99412;border-radius:8px;padding:8px;}
+.memory-board {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;perspective:700px;}
+.memory-card {font-size:24px;min-height:48px;}
+.memory-card.flipped {background:#62465c;animation:card-flip .22s ease;}
+.memory-card.matched {background:#66513f;border-color:var(--gold);opacity:.8;}
+@keyframes card-flip{from{transform:rotateY(85deg)}to{transform:rotateY(0)}}
+.visual-board {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-width:235px;margin:0 auto 10px;}
+.visual-cell {min-height:45px;font-size:15px;}
+.visual-cell.lit {background:var(--gold-bright);color:#281e2d;box-shadow:0 0 18px #e8c99488;}
+.game-replay {width:100%;}
+.game-shake {animation:game-shake .25s ease;}
+@keyframes game-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.clue-celebrate #clue-text {animation:clue-reveal .7s ease both;}
+@keyframes clue-reveal {from{opacity:0;transform:translateY(8px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.unlock-burst {position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.unlock-burst span {position:absolute;top:24%;left:50%;color:var(--gold-bright);animation:burst 1.15s ease-out both;font-size:17px;}
+@keyframes burst{from{opacity:1;transform:rotate(var(--angle)) translateX(0)}to{opacity:0;transform:rotate(var(--angle)) translateX(var(--distance)) rotate(90deg)}}
+@media (max-width:767px) {
+  .app-shell {min-height:100dvh;padding-top:calc(env(safe-area-inset-top,0px) + 18px);padding-bottom:calc(71px + env(safe-area-inset-bottom,0px) + 12px);}
+  .app-main {padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));}
+  .home-calendar {min-height:0;padding:0;display:block;}
+  .home-calendar .days-grid {gap:8px;}
+  .home-calendar .day-card {min-height:0;height:clamp(72px,calc((100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 147px)/6),124px);padding:9px 8px;}
+  .home-calendar .day-card .day-number {font-size:clamp(22px,6.6vw,29px);}
+  .home-calendar .day-card .day-status {font-size:8px;}
+  .home-calendar .day-card .day-mark {font-size:15px;}
+  .clue-dialog {padding:26px 19px 22px;}
+  .game-mode {padding:20px 14px 16px;}
+  .interior-header {padding-top:18px;}
+  .nav-item {min-width:0;flex:1;}
+}
+@media (max-width:350px){.home-calendar .days-grid{gap:6px}.home-calendar .day-card{padding:7px 5px}.home-calendar .day-card .day-status{font-size:7px}}
+@media (prefers-reduced-motion:reduce){.day-card.is-openable,.star-field i,.clue-dialog,.unlock-burst span{animation:none!important}.unlock-burst{display:none}}
+
+/* Il 25 dicembre: soltanto il collegamento, senza rivelazione. */
+.final-link { display:flex!important; align-items:center!important; justify-content:center!important; grid-column:1/-1; min-height:3.2rem; text-decoration:none; font-family:inherit; font-size:1.15rem; font-weight:600; color:inherit; }
+
+.home-calendar .day-card.final-link {height:auto;min-height:56px;padding:14px 12px;}

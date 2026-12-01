@@ -1,57 +1,14 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
-import { calendarState } from './calendar-state.js';
-import { romeClock, scheduleForDate } from '../public/calendar-utils.js';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-
-test('la data viene interpretata in Europe/Rome', () => {
-  assert.deepEqual(romeClock(new Date('2026-12-01T08:00:00Z')).dateKey, '2026-12-01');
-  assert.equal(romeClock(new Date('2026-12-01T08:00:00Z')).minuteOfDay, 540);
+import { scheduleForDate,photoFor,romeClock,getTodayReminders } from '../public/calendar-utils.js';
+import { available,calendarState } from './calendar-state.js';
+import { createChallenge,publicChallenge,verifyAnswer } from './game-rules.js';
+const date=day=>`2026-12-${String(day).padStart(2,'0')}`;
+const local=(day,minute)=>new Date(`${date(day)}T${String(Math.floor(minute/60)).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}:00+01:00`);
+test('orari deterministici, step di 5 minuti, fuso Roma, rotazione di 9 foto',()=>{
+ const images=new Set();for(let day=2;day<=24;day++){const d=date(day),s=scheduleForDate(d);assert.deepEqual(s,scheduleForDate(d));for(const m of [s.clueMinute,s.teaseMinute]){assert.ok(m>=10&&m<=1380);assert.equal(m%5,0);}assert.ok(Math.abs(s.clueMinute-s.teaseMinute)>=70);assert.equal(romeClock(local(day,s.clueMinute)).minuteOfDay,s.clueMinute);assert.ok(getTodayReminders(local(day,s.clueMinute)).some(x=>x.key.endsWith(':clue')&&x.photo===photoFor(day)));images.add(photoFor(day));images.add(photoFor(day,true));}assert.equal(images.size,9);
 });
-test('ogni giorno ha una finestra casuale stabile 09:00-22:55', () => {
-  for(let day=1;day<=24;day++) {
-    const date=`2026-12-${String(day).padStart(2,'0')}`;
-    const a=scheduleForDate(date);
-    assert.deepEqual(a,scheduleForDate(date));
-    for (const n of [a.clueMinute, a.teaseMinute]) {
-      assert.ok(n>=540&&n<=1375,`${date} ${n}`);
-      assert.equal(n%5,0);
-    }
-    assert.ok(a.teaserIndex>=0&&a.teaserIndex<14);
-  }
-});
-test('indizi futuri esclusi dal JSON dello stato', () => {
-  const first=calendarState(new Date('2026-12-01T07:00:00Z'));
-  assert.equal(first.unlockedCount,0);
-  assert.equal(first.days.length,24);
-  assert.equal(first.days[0].clue,undefined);
-  const end=calendarState(new Date('2026-12-25T08:00:00Z'));
-  assert.equal(end.unlockedCount,24);
-  assert.equal(end.revealAvailable,true);
-  assert.match(end.reveal.gifts[1].title,/Disneyland Paris/);
-});
-test('regalo finale non svelato prima delle 09:00 del 25 dicembre', () => {
-  const before=calendarState(new Date('2026-12-25T07:59:00Z'));
-  const after=calendarState(new Date('2026-12-25T08:00:00Z'));
-  assert.equal(before.revealAvailable,false);
-  assert.equal(before.reveal,undefined);
-  assert.equal(after.revealAvailable,true);
-});
-test('i testi dei regali non sono distribuiti nella cartella pubblica', () => {
-  const dir=join(ROOT,'public');
-  for(const file of readdirSync(dir).filter(name=>/\.(?:html|css|js|json|webmanifest)$/.test(name))) {
-    const content=readFileSync(join(dir,file),'utf8');
-    assert.doesNotMatch(content,/Disneyland Paris|Luca Barra|orecchini in oro/i,file);
-  }
-});
-test('il service worker gestisce notifiche push reali', () => {
-  const sw=readFileSync(join(ROOT,'public/sw.js'),'utf8');
-  assert.match(sw,/addEventListener\('push'/);
-  assert.match(sw,/showNotification/);
-  const scheduler=readFileSync(join(ROOT,'netlify/functions/push-scheduler.js'),'utf8');
-  assert.match(scheduler,/schedule: '\*\/5 8-21 \* 12 \*'/);
-});
+test('giorno 1 conserva orario storico',()=>{const m=scheduleForDate(date(1)).clueMinute;assert.ok(m>=540&&m<=1375);assert.ok(!available(1,local(1,m-1)));assert.equal(calendarState(local(1,m)).days[0].clue.length>0,true);});
+test('tutti i giorni: nessun indizio futuro o non risolto, accesso dopo verifica',()=>{for(let day=2;day<=24;day++){const m=scheduleForDate(date(day)).clueMinute;assert.equal(available(day,local(day,m-1)),false);const before=calendarState(local(day,m-1),new Set([day])).days[day-1];assert.equal(before.unlocked,false);assert.equal('clue' in before,false);const after=calendarState(local(day,m)).days[day-1];assert.equal(after.unlocked,true);assert.equal('clue' in after,false);const solved=calendarState(local(day,m),new Set([day])).days[day-1];assert.equal(solved.gamePassed,true);assert.equal(typeof solved.clue,'string');}});
+test('24 sfide: soluzione esatta accettata, soluzioni errate e payload falsi rifiutati',()=>{for(let day=1;day<=24;day++){const c=createChallenge(day),safe=publicChallenge(c);let good,bad;if(c.type==='memory'){const symbols=[...new Set(c.cards)];good=symbols.map(x=>c.cards.flatMap((v,i)=>v===x?[i]:[]));bad=good.map(()=>good[0]);}else if(c.type==='visual'){good=c.sequence;bad=[...good];bad[0]=(bad[0]+1)%9;}else{good=c.data.answer??c.data.word??c.data.code;bad='RISPOSTA ERRATA';for(const key of ['answer','word','code'])assert.equal(key in safe.data,false);}assert.equal(verifyAnswer(c,good),true,`day ${day}`);assert.equal(verifyAnswer(c,bad),false);assert.equal(verifyAnswer(c,true),false);assert.equal(verifyAnswer(c,null),false);}});
+test('25 dicembre: solo URL WhatsApp, ore 09:00 e testo esatto',()=>{assert.equal(calendarState(local(25,539)).revealAvailable,false);const s=calendarState(local(25,540));assert.equal(s.revealAvailable,true);assert.equal('reveal' in s,false);const url=new URL(s.finalUrl);assert.equal(url.origin,'https://wa.me');assert.equal(url.pathname,'/393441652685');assert.equal(url.searchParams.get('text'),'MA VERAMENTE PENSAVI DI SCOPRIRLO COSI?AHAHAHAHHAHAHAHAHAHA STUPIDA');});

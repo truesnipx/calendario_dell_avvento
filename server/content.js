@@ -1,4 +1,4 @@
-// Indizi e regali non sono distribuiti nel bundle pubblico.
+// Indizi accessibili esclusivamente tramite API, dopo data e sfida.
 export const clues = [
   'Ci sono sorprese che occupano pochissimo spazio… e altre che riempiono un’intera giornata.',
   'Una scatola non basta a contenere tutto quello che sto preparando.',
@@ -25,23 +25,4 @@ export const clues = [
   'Ti do un numero: otto. Il resto lo scoprirai molto presto.',
   'Un piccolo riflesso dorato e una grande avventura da vivere in due. Domani capirai tutto.'
 ];
-
-export const reveal = {
-  title: 'Buon Natale, amore mio.',
-  intro: 'Il segreto aveva due parti. Una da indossare, una da vivere insieme.',
-  gifts: [
-    {
-      icon: '✦',
-      eyebrow: 'UN PICCOLO TESORO',
-      title: 'Orecchini in oro Luca Barra',
-      description: 'Un dettaglio prezioso, scelto pensando a te.'
-    },
-    {
-      icon: '✧',
-      eyebrow: 'LA NOSTRA AVVENTURA',
-      title: 'Disneyland Paris',
-      description: '8 gennaio 2027 · Insieme · Ingresso a entrambi i parchi.'
-    }
-  ],
-  outro: 'Non vedo l’ora di viverlo con te. Ti amo.'
-};
+export const finalUrl = () => 'https://wa.me/393441652685?text='+encodeURIComponent('MA VERAMENTE PENSAVI DI SCOPRIRLO COSI?AHAHAHAHHAHAHAHAHAHA STUPIDA');

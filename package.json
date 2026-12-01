@@ -1,15 +1,1 @@
-{
-  "name": "calendario-avvento-netlify-finale",
-  "version": "4.1.0",
-  "private": true,
-  "type": "module",
-  "engines": { "node": ">=20" },
-  "scripts": {
-    "build": "node -e \"console.log('PWA e Netlify Functions pronte')\"",
-    "test": "node --test"
-  },
-  "dependencies": {
-    "@netlify/blobs": "^11.1.12",
-    "web-push": "^3.6.7"
-  }
-}
+{"name":"calendario-avvento-netlify-finale","version":"9.0.0","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"build":"node --test server/*.test.js","test":"node --test server/*.test.js"},"dependencies":{"@netlify/blobs":"^11.1.12","web-push":"^3.6.7"}}
