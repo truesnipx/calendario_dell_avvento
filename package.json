@@ -1,6 +1,6 @@
 {
-  "name": "calendario-avvento-netlify-push-facile",
-  "version": "3.0.0",
+  "name": "calendario-avvento-netlify-finale",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
