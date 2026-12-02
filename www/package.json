@@ -1,1 +1,0 @@
-{"name":"calendario-avvento-netlify-finale","version":"9.0.0","private":true,"type":"module","engines":{"node":">=20"},"scripts":{"build":"node --test server/*.test.js","test":"node --test server/*.test.js"},"dependencies":{"@netlify/blobs":"^11.1.12","web-push":"^3.6.7"}}
