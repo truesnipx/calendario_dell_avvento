@@ -1,0 +1,454 @@
+import { getTodayReminders } from './calendar-utils.js';
+import { mountGame } from './games.js';
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const KEY_GUESSES = 'solo-per-te-guesses-v1';
+const KEY_SEEN = 'solo-per-te-seen-v1';
+const KEY_CLUES = 'solo-per-te-clues-v9';
+const DEVICE_KEY = 'solo-per-te-game-device-v1';
+const deviceToken = (()=>{let token;try{token=localStorage.getItem(DEVICE_KEY);}catch{}if(!/^[a-f0-9]{64}$/.test(token||'')){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem(DEVICE_KEY,token);}catch{}}return token;})();
+const gameHeaders = {'X-Game-Device':deviceToken};
+let stateEpoch=0;
+async function gameRequest(path,body){const res=await fetch('/api/game/'+path,{method:'POST',headers:{...gameHeaders,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(body)});const result=await res.json();if(!res.ok)throw new Error(result.error||result.message||'Verifica non disponibile');return result;}
+function applyState(data){stateEpoch++;serverState=data;cacheNewClues(data);renderAll();}
+const KEY_ALERTS_SHOWN = 'solo-per-te-alerts-shown-v1';
+const fmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+let serverState = null;
+let activeTab = new URLSearchParams(location.search).get('tab') || 'calendar';
+let editingGuessId = null;
+let activeDialogDay = null;
+let previousFocus = null;
+let disposeGame = null;
+const requiresGame = day => day >= 2 && day <= 24 && !getDay(day)?.gamePassed;
+let cachedClues = readLocal(KEY_CLUES, readLocal('solo-per-te-clues-v1', []).filter(d=>d.day===1));
+let guesses = readLocal(KEY_GUESSES, []);
+let seen = readLocal(KEY_SEEN, []);
+let shownAlerts = readLocal(KEY_ALERTS_SHOWN, []);
+let reminderTimer = null;
+let motionApi = null;
+let toastTimer;
+let refreshing = false;
+let pushActive = false;
+let pushBusy = false;
+let pushSubscription = null;
+
+function readLocal(key, fallback) {
+  try { const value = JSON.parse(localStorage.getItem(key)); return Array.isArray(value) ? value : fallback; }
+  catch { return fallback; }
+}
+function saveLocal(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { toast('Impossibile salvare: verifica lo spazio sul dispositivo.'); }
+}
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('visible'), 4000);
+}
+function showApp() { $('#app-view').classList.remove('d-none'); }
+function clockDay() {
+  try { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric' }).format(new Date())); }
+  catch { return new Date().getDate(); }
+}
+function cacheNewClues(data) {
+  const map = new Map(cachedClues.map(x => [x.day, x]));
+  for (const day of data.days || []) {
+    if (day.unlocked && typeof day.clue === 'string' && (day.day===1||day.gamePassed)) map.set(day.day, { day: day.day, unlocked: true, gamePassed:true, clue: day.clue });
+  }
+  cachedClues = [...map.values()].sort((a, b) => a.day - b.day);
+  saveLocal(KEY_CLUES, cachedClues);
+}
+function days() { return serverState?.days || cachedClues; }
+function getDay(day) { return days().find(d => d.day === day); }
+function currentUnlocked() { return days().filter(d => d.unlocked).length; }
+
+async function refreshState(initial = false) {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const epoch=stateEpoch;
+    const response = await fetch('/api/state', {cache:'no-store',headers:gameHeaders});
+    if (!response.ok) throw new Error(`Stato calendario: HTTP ${response.status}`);
+    const data = await response.json();
+    if(epoch===stateEpoch)applyState(data);
+    showApp();
+    renderAll();
+    if (initial) {
+      showTab(['calendar','vault','guesses','settings'].includes(activeTab) ? activeTab : 'calendar', false);
+      animateInitial();
+    }
+    checkTimedMessages();
+  } catch (error) {
+    console.error('Errore nella lettura del calendario', error);
+    showApp();
+    renderAll();
+    if (initial) showTab(['calendar','vault','guesses','settings'].includes(activeTab) ? activeTab : 'calendar', false);
+    toast('Non riesco ad aggiornare i segreti. Controlla la connessione e riprova.');
+  } finally { refreshing = false; }
+}
+
+function renderAll() {
+  renderCalendar();
+  renderVault();
+  renderGuesses();
+}
+function renderCalendar() {
+  const grid = $('#days-grid');
+  grid.replaceChildren();
+  const fragment = document.createDocumentFragment();
+  for (let i = 1; i <= 24; i++) {
+    const item = getDay(i);
+    const isUnlocked = !!item?.unlocked;
+    const isRead = seen.includes(i) && !!item?.clue;
+    const button = document.createElement('button');
+    button.className = `day-card ${!isUnlocked ? 'is-locked' : isRead ? 'is-read' : 'is-openable'} ${serverState?.todayDay === i ? 'is-today' : ''}`;
+    button.type = 'button';
+    button.dataset.day = String(i);
+    button.setAttribute('aria-label', `Giorno ${i}: ${!isUnlocked ? 'indizio bloccato' : isRead ? 'indizio letto, rileggilo' : requiresGame(i) ? 'sfida disponibile' : 'indizio da leggere'}`);
+    const number = document.createElement('span');
+    number.className = 'day-number';
+    number.textContent = String(i).padStart(2, '0');
+    const bottom = document.createElement('span'); bottom.className = 'day-bottom';
+    const status = document.createElement('span'); status.className = 'day-status';
+    status.textContent = !isUnlocked ? 'SEGRETO' : isRead ? 'LETTO' : requiresGame(i) ? 'SFIDA' : 'APRIMI';
+    const symbol = document.createElement('span'); symbol.className = 'day-mark'; symbol.setAttribute('aria-hidden', 'true');
+    symbol.textContent = !isUnlocked ? '⌑' : isRead ? '♡' : '✦';
+    bottom.append(status, symbol); button.append(number, bottom);
+    button.addEventListener('click', () => isUnlocked ? openClue(i) : toast('Non ancora. Il momento giusto arriva a sorpresa.'));
+    fragment.append(button);
+  }
+  if (serverState?.revealAvailable && serverState.finalUrl) {
+    const finale = document.createElement('a');
+    finale.className='day-card is-openable is-christmas final-link';
+    finale.textContent='scopri';
+    finale.href=serverState.finalUrl;
+    fragment.append(finale);
+  }
+  grid.append(fragment);
+}
+function renderVault() {
+  const list = $('#vault-list'); list.replaceChildren();
+  const unlocked = days().filter(d => d.unlocked && d.clue && !requiresGame(d.day)).sort((a,b) => b.day-a.day);
+  if (!unlocked.length) { list.append(emptyState('✧', 'Lo scrigno è ancora vuoto', 'Gli indizi compariranno qui dopo aver superato le sfide del calendario.')); return; }
+  for (const item of unlocked) {
+    const box = document.createElement('article');box.className = 'vault-item';
+    const date = document.createElement('span');date.className = 'vault-date';date.textContent = `${String(item.day).padStart(2, '0')} DICEMBRE`;
+    const p = document.createElement('p');p.textContent = item.clue;
+    box.append(date,p);list.append(box);
+  }
+}
+function emptyState(icon, headline, description) {
+  const div = document.createElement('div'); div.className = 'empty-state';
+  const a = document.createElement('span'); a.className = 'empty-symbol'; a.textContent = icon;
+  const b = document.createElement('strong'); b.textContent = headline;
+  const p = document.createElement('p'); p.textContent = description;
+  div.append(a,b,p);return div;
+}
+async function openClue(day) {
+  const item = getDay(day);
+  if (!item?.unlocked) return;
+  disposeGame?.(); disposeGame = null;
+  activeDialogDay = day;
+  previousFocus = document.activeElement;
+  $('#clue-number').textContent = `INDIZIO N. ${String(day).padStart(2,'0')}`;
+  $('#clue-overlay').classList.remove('d-none');
+  document.body.classList.add('modal-open');
+  const dialog = $('#clue-dialog');
+  dialog.classList.remove('clue-celebrate');
+  if (requiresGame(day)) {
+    dialog.classList.add('game-mode');
+    $('#clue-title').textContent = 'Prima, una piccola sfida';
+    $('#clue-text').textContent = '';
+    $('#clue-text').classList.add('d-none');
+    $('#clue-done').classList.add('d-none');
+    $('#game-panel').classList.remove('d-none');
+    $('#game-panel').textContent='Caricamento della sfida…';
+    try {
+      const result=await gameRequest('challenge',{day});
+      if(activeDialogDay!==day)return;
+      if(result.state){applyState(result.state);revealClue(day,false);return;}
+      if(!result.challenge)throw new Error('Sfida non disponibile');
+      disposeGame=mountGame($('#game-panel'),result.challenge,answer=>gameRequest('verify',{day,challengeId:result.challenge.id,answer}),result=>{
+        if(result.state)applyState(result.state);
+        revealClue(day,true);
+      });
+    } catch(error){if(activeDialogDay===day){$('#game-panel').textContent='Connessione necessaria per iniziare la sfida. Chiudi e riprova.';toast(error.message);}}
+  } else revealClue(day, false);
+  dialog.scrollTop = 0;
+  dialog.focus();
+}
+function revealClue(day, celebrate) {
+  if (activeDialogDay !== day) return;
+  const item = getDay(day) || cachedClues.find(d=>d.day===day);
+  if (!item?.unlocked || !item.clue) { closeClue(); toast('Indizio non disponibile. Riprova.'); return; }
+  disposeGame?.(); disposeGame = null;
+  const dialog = $('#clue-dialog');
+  dialog.classList.remove('game-mode');
+  $('#game-panel').classList.add('d-none');
+  $('#clue-title').textContent = celebrate ? 'Ce l’hai fatta!' : 'Un piccolo segreto';
+  $('#clue-text').textContent = item.clue;
+  $('#clue-text').classList.remove('d-none');
+  $('#clue-done').classList.remove('d-none');
+  if (!seen.includes(day)) { seen.push(day); saveLocal(KEY_SEEN, seen); renderCalendar(); renderVault(); }
+  if (celebrate) {
+    dialog.classList.add('clue-celebrate');
+    const burst = document.createElement('div');burst.className='unlock-burst';burst.setAttribute('aria-hidden','true');
+    for(let i=0;i<18;i++){const star=document.createElement('span');star.textContent=i%3?'✦':'♡';star.style.setProperty('--angle',`${i*20}deg`);star.style.setProperty('--distance',`${65+(i%4)*16}px`);burst.append(star);}
+    dialog.append(burst);setTimeout(()=>burst.remove(),1400);
+  }
+  dialog.scrollTop = 0; dialog.focus();
+}
+function closeClue() {
+  disposeGame?.(); disposeGame = null;
+  $('#game-panel').classList.add('d-none');
+  $('#clue-text').textContent = '';
+  $('#clue-dialog').classList.remove('game-mode','clue-celebrate');
+  $('#clue-overlay').classList.add('d-none');
+  document.body.classList.remove('modal-open');
+  const day = activeDialogDay;
+  activeDialogDay = null;
+  if(previousFocus?.isConnected) previousFocus.focus();
+  else if(activeTab==='calendar' && day) $(`#days-grid [data-day="${day}"]`)?.focus();
+}
+function showTab(tab, scroll = true) {
+  if (!['calendar','vault','guesses','settings'].includes(tab)) tab='calendar';
+  activeTab = tab;
+  $$('.page-section').forEach(section => section.classList.toggle('d-none', section.id !== `page-${tab}`));
+  $$('.nav-item').forEach(node => node.classList.toggle('active', node.dataset.tab === tab));
+  if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+  if (tab === 'vault') animateNodes('.vault-item');
+  if (tab === 'guesses') animateNodes('.guess-item');
+  const url = new URL(location.href);
+  if (tab === 'calendar') url.searchParams.delete('tab');
+  else url.searchParams.set('tab', tab);
+  history.replaceState(null, '', url.pathname + url.search);
+}
+function renderGuesses() {
+  const list = $('#guess-list'); list.replaceChildren();
+  $('#guess-count').textContent = `${guesses.length} ${guesses.length === 1 ? 'pensiero' : 'pensieri'}`;
+  if (!guesses.length) { list.append(emptyState('♡', 'Nessuna teoria… per ora', 'Puoi scriverne quante vuoi. Non verranno inviate a nessuno.')); return; }
+  for (const guess of guesses) {
+    const box = document.createElement('article'); box.className = 'guess-item';
+    const top = document.createElement('div'); top.className = 'guess-item-top';
+    const date = document.createElement('span');
+    date.textContent = `PENSIERO DEL ${fmt.format(new Date(guess.created))}`;
+    const actions = document.createElement('div');actions.className = 'guess-actions';
+    const edit = document.createElement('button');edit.type = 'button';edit.textContent = 'Modifica';edit.setAttribute('aria-label','Modifica teoria');
+    edit.addEventListener('click', () => { editingGuessId = guess.id; $('#guess-input').value = guess.text; $('#guess-submit').innerHTML = 'Salva modifica <span aria-hidden="true">↗</span>'; updateCounter(); $('#guess-input').focus(); $('#guess-input').scrollIntoView({behavior:'smooth',block:'center'}); });
+    const del = document.createElement('button');del.type = 'button';del.textContent = 'Elimina';del.setAttribute('aria-label','Elimina teoria');
+    del.addEventListener('click', () => { if (!confirm('Eliminare questa ipotesi?')) return; guesses = guesses.filter(g => g.id !== guess.id); saveLocal(KEY_GUESSES, guesses); renderGuesses(); toast('Ipotesi eliminata.'); });
+    actions.append(edit, del); top.append(date, actions);
+    const paragraph = document.createElement('p');paragraph.className = 'guess-item-text';paragraph.textContent = guess.text;
+    box.append(top,paragraph);list.append(box);
+  }
+}
+function updateCounter() { $('#guess-counter').textContent = `${$('#guess-input').value.length} / 700`; }
+function saveGuess(event) {
+  event.preventDefault();
+  const text = $('#guess-input').value.trim();
+  if (!text) return;
+  if (editingGuessId) {
+    const item = guesses.find(g => g.id === editingGuessId);
+    if (item) item.text = text;
+    editingGuessId = null;
+    toast('Ipotesi aggiornata.');
+  } else {
+    guesses.unshift({ id: globalThis.crypto?.randomUUID?.() || String(Date.now()), text, created: new Date().toISOString() });
+    toast('Ipotesi custodita. Solo tu puoi leggerla.');
+  }
+  saveLocal(KEY_GUESSES, guesses);
+  $('#guess-form').reset();$('#guess-submit').innerHTML = 'Custodisci l’idea <span aria-hidden="true">↗</span>';updateCounter();renderGuesses();
+}
+// Le notifiche di sistema usano Push API + Service Worker + Netlify Functions.
+// Quando il browser non consente i push, rimangono gli avvisi nell'app aperta.
+function showReminder(item) {
+  const panel = $('#in-app-reminder');
+  $('#reminder-title').textContent = item.title;
+  $('#reminder-message').textContent = item.message;
+  $('#reminder-photo').src = `/icons/notifica-${item.photo}.png`;
+  panel.classList.remove('d-none');
+  panel.classList.add('visible');
+  clearTimeout(reminderTimer);
+  reminderTimer = setTimeout(closeReminder, 12000);
+}
+function closeReminder() {
+  const panel = $('#in-app-reminder');
+  panel.classList.remove('visible');
+  panel.classList.add('d-none');
+}
+function checkTimedMessages() {
+  if (pushActive || document.hidden) return;
+  const due = getTodayReminders();
+  const next = due.find(item => !shownAlerts.includes(item.key));
+  if (!next) return;
+  shownAlerts = [...shownAlerts.filter(key=>key.startsWith('2026-12-')).slice(-60), next.key];
+  saveLocal(KEY_ALERTS_SHOWN, shownAlerts);
+  showReminder(next);
+}
+function supportsPush() {
+  return isSecureContext && 'Notification' in window &&
+    'serviceWorker' in navigator && 'PushManager' in window;
+}
+function requiresHomeInstall() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) &&
+    !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+}
+function keyBytes(base64url) {
+  const padding = '='.repeat((4 - base64url.length % 4) % 4);
+  const raw = atob((base64url + padding).replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+function sameKey(subscription, publicKey) {
+  const serverKey = keyBytes(publicKey);
+  const existing = subscription?.options?.applicationServerKey;
+  if (!existing) return false;
+  const clientKey = new Uint8Array(existing);
+  return clientKey.length === serverKey.length && clientKey.every((v,i)=>v === serverKey[i]);
+}
+async function pushApi(path, body) {
+  const response = await fetch(`/api/push/${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? {} : {'Content-Type':'application/json'},
+    ...(body === undefined ? {} : {body:JSON.stringify(body)}),
+    cache:'no-store'
+  });
+  let data;
+  try { data = await response.json(); } catch { data = {}; }
+  if (!response.ok) throw new Error(data.error || `Server notifiche: errore ${response.status}`);
+  return data;
+}
+async function enablePush() {
+  if (pushBusy) return;
+  if (!supportsPush()) {
+    toast('Il tuo browser non supporta le notifiche push. Usa l’app installata su iPhone.');
+    return;
+  }
+  if (requiresHomeInstall()) {
+    toast('Su iPhone: apri Safari, Condividi → Aggiungi alla schermata Home, poi apri l’app dall’icona.');
+    return;
+  }
+  if (pushActive) { toast('I messaggini sono già attivi ♡'); return; }
+  pushBusy = true;
+  const button = $('#enable-push-settings');
+  button.disabled = true;
+  try {
+    // La richiesta del permesso avviene subito dopo il tap, come richiesto su iPhone.
+    if (Notification.permission === 'denied') throw new Error('Permesso negato: abilita le notifiche nelle Impostazioni di iPhone.');
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permission !== 'granted') throw new Error('Notifiche non autorizzate.');
+    const registration = await navigator.serviceWorker.ready;
+    const {publicKey} = await pushApi('config');
+    let subscription = await registration.pushManager.getSubscription();
+    if (subscription && !sameKey(subscription,publicKey)) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(publicKey)});
+    }
+    await pushApi('subscribe',{subscription:subscription.toJSON()});
+    pushSubscription = subscription;
+    pushActive = true;
+    toast('Notifiche push attive. Riceverai gli indizi anche a telefono bloccato.');
+  } catch (error) {
+    console.error('Attivazione push fallita',error);
+    toast(error.message || 'Impossibile attivare le notifiche.');
+  } finally {
+    pushBusy=false;
+    await updatePushStatus();
+  }
+}
+async function updatePushStatus() {
+  const status = $('#push-status');
+  const button = $('#enable-push-settings');
+  const test = $('#test-push-settings');
+  if (!supportsPush()) {
+    status.textContent='Questo browser non supporta le notifiche push. Su iPhone serve iOS 16.4+.';
+    button.disabled=true;test.disabled=true;
+    return;
+  }
+  if (requiresHomeInstall()) {
+    status.textContent='Per ricevere notifiche su iPhone devi prima aggiungere l’app alla schermata Home e riaprirla da lì.';
+    button.textContent='Installa prima l’app';button.disabled=true;test.disabled=true;
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    const result = sub ? await pushApi(`status?endpoint=${encodeURIComponent(sub.endpoint)}`) : {registered:false};
+    pushSubscription = sub;
+    pushActive = Boolean(sub && result.registered && Notification.permission === 'granted');
+    if (pushActive) {
+    }
+    status.textContent=pushActive
+      ? 'Notifiche push attive: riceverai gli avvisi anche con app chiusa e schermo bloccato.'
+      : 'Per ricevere le sorprese, tocca Attiva e consenti le notifiche.';
+    button.textContent=pushActive?'Notifiche attive ♡':'Attiva le notifiche';
+    test.disabled=!pushActive;
+    button.disabled=pushBusy || pushActive;
+  } catch(error) {
+    console.error('Servizio push non raggiungibile',error);
+    pushActive=false;
+    status.textContent='Le notifiche non sono disponibili ora. Riprova tra poco.';
+    button.textContent='Riprova attivazione';
+    button.disabled=pushBusy; test.disabled=true;
+  }
+}
+async function testPush() {
+  if (!pushActive || !pushSubscription) return;
+  const button=$('#test-push-settings');
+  button.disabled=true;
+  try {
+    const data=await pushApi('test',{endpoint:pushSubscription.endpoint});
+    toast(data.message || 'Notifica di prova inviata.');
+  } catch(error) {toast(error.message || 'Invio del test non riuscito.');}
+  finally {button.disabled=false;}
+}
+function animateNodes(selector) {
+  if (!motionApi || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nodes = $$(selector);
+  if (nodes.length) motionApi.animate(nodes,{opacity:[0,1],y:[15,0]},{duration:.52,delay:motionApi.stagger(.055),ease:'easeOut'});
+}
+function animateInitial() {
+  animateNodes('.day-card');
+}
+async function registerSW() {
+  if ('serviceWorker' in navigator) {
+    try { await navigator.serviceWorker.register('/sw.js'); }
+    catch (error) { console.warn('Registrazione service worker fallita:', error); }
+  }
+}
+function wireEvents() {
+  $$('.nav-item').forEach(button => button.addEventListener('click', () => showTab(button.dataset.tab)));
+  $('#close-clue').addEventListener('click',closeClue);
+  $('#clue-done').addEventListener('click',closeClue);
+  $('#clue-overlay').addEventListener('click',e => { if(e.target === $('#clue-overlay')) closeClue(); });
+  document.addEventListener('keydown',e => {
+    if (e.key === 'Escape' && activeDialogDay !== null) closeClue();
+    if (e.key === 'Tab' && activeDialogDay !== null) {
+      const focusables = [...$('#clue-dialog').querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(n => n.getClientRects().length);
+      if (!focusables.length) return;
+      const first=focusables[0],last=focusables[focusables.length-1];
+      if (e.shiftKey && (document.activeElement===first || document.activeElement===$('#clue-dialog'))) {e.preventDefault();last.focus();}
+      if (!e.shiftKey && document.activeElement===last) {e.preventDefault();first.focus();}
+    }
+  });
+  $('#guess-form').addEventListener('submit',saveGuess);
+  $('#guess-input').addEventListener('input',updateCounter);
+  $('#enable-push-settings').addEventListener('click',enablePush);
+  $('#test-push-settings').addEventListener('click',testPush);
+  $('#open-notifications').addEventListener('click', () => showTab('settings'));
+  $('#reminder-close').addEventListener('click', closeReminder);
+  document.addEventListener('visibilitychange',() => {if (!document.hidden) refreshState();});
+  setInterval(() => {if (!document.hidden) refreshState();},60_000);
+}
+async function start() {
+  wireEvents();
+  await registerSW();
+  import('https://cdn.jsdelivr.net/npm/motion@12/+esm').then(mod => {motionApi = mod;if(!$('#app-view').classList.contains('d-none')) animateInitial();}).catch(error=>console.info('Motion non disponibile, animazioni CSS attive.',error));
+  await refreshState(true);
+  await updatePushStatus();
+}
+start();
