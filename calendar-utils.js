@@ -27,14 +27,17 @@ export function slotFor(dateKey, type) {
   value ^= value >>> 16;
   value = Math.imul(value, 2246822507);
   value ^= value >>> 13;
-  return 9 * 60 + (value >>> 0) % (14 * 12) * 5; // 09:00 - 22:55
+  const legacy = dateKey < "2026-12-02"; // Mantiene gli orari già pubblicati del 1 dicembre.
+  return legacy ? 540 + (value >>> 0) % 168 * 5 : 10 + (value >>> 0) % 275 * 5; // 00:10 - 23:00 inclusi
 }
 
 export function scheduleForDate(dateKey) {
   const clueMinute = slotFor(dateKey, 'indizio');
   let teaseMinute = slotFor(dateKey, 'messaggino');
   if (Math.abs(teaseMinute - clueMinute) < 70) {
-    teaseMinute = 540 + ((teaseMinute - 540 + 180) % 840);
+    const start = dateKey < "2026-12-02" ? 540 : 10;
+    const span = dateKey < "2026-12-02" ? 840 : 1375;
+    teaseMinute = start + ((teaseMinute - start + 180) % span);
   }
   return { clueMinute, teaseMinute, teaserIndex: (slotFor(dateKey, 'frase') / 5) % teasingMessages.length };
 }

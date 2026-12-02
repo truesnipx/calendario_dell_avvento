@@ -85,6 +85,7 @@
 .game-name {font:400 23px 'Playfair Display',Georgia,serif;margin:6px 0 9px;}
 .game-question,.game-feedback,.game-hint,.game-count {font-size:13px;line-height:1.45;margin:8px 0;color:#e0d4df;}
 .game-prompt {font:400 19px/1.45 'Playfair Display',Georgia,serif;padding:11px 8px;color:var(--cream);overflow-wrap:anywhere;}
+.game-options[hidden] {display:none;}
 .game-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0;}
 .game-option,.memory-card,.visual-cell {border:1px solid #e8c99466;background:#34263c;color:var(--gold-bright);border-radius:11px;min-height:44px;padding:8px;transition:background .16s,transform .16s;touch-action:manipulation;}
 .game-option:active,.memory-card:active,.visual-cell:active {transform:scale(.97);}
@@ -127,3 +128,8 @@
 }
 @media (max-width:350px){.home-calendar .days-grid{gap:6px}.home-calendar .day-card{padding:7px 5px}.home-calendar .day-card .day-status{font-size:7px}}
 @media (prefers-reduced-motion:reduce){.day-card.is-openable,.star-field i,.clue-dialog,.unlock-burst span{animation:none!important}.unlock-burst{display:none}}
+
+/* Il 25 dicembre: soltanto il collegamento, senza rivelazione. */
+.final-link { display:flex!important; align-items:center!important; justify-content:center!important; grid-column:1/-1; min-height:3.2rem; text-decoration:none; font-family:inherit; font-size:1.15rem; font-weight:600; color:inherit; }
+
+.home-calendar .day-card.final-link {height:auto;min-height:56px;padding:14px 12px;}
