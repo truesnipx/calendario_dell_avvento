@@ -1,27 +1,29 @@
 import { randomInt, randomUUID } from 'node:crypto';
+// Domande semplici, con difficoltà leggermente crescente.
+export const QUESTION_VERSION = 2;
 const sequences = [
-  {q:'2 · 6 · 12 · 20 · ?',options:['26','28','30','32'],answer:'30',hint:'Le differenze sono 4, 6, 8…'},
-  {q:'3 · 5 · 9 · 17 · ?',options:['25','31','33','35'],answer:'33',hint:'Ogni differenza raddoppia.'},
-  {q:'1 · 4 · 10 · 22 · ?',options:['34','42','44','46'],answer:'46',hint:'Moltiplica per 2, poi aggiungi 2.'},
-  {q:'2 · 3 · 5 · 9 · 17 · ?',options:['25','32','33','34'],answer:'33',hint:'Le differenze sono potenze di 2.'}
+  {q:'2 · 4 · 6 · 8 · ?',options:['9','10','11','12'],answer:'10',hint:'Aggiungi 2 ogni volta.'},
+  {q:'5 · 10 · 15 · 20 · ?',options:['21','24','25','30'],answer:'25',hint:'Conta di 5 in 5.'},
+  {q:'10 · 20 · 30 · 40 · ?',options:['45','50','55','60'],answer:'50',hint:'Aggiungi 10 al numero precedente.'},
+  {q:'20 · 17 · 14 · 11 · ?',options:['6','7','8','9'],answer:'8',hint:'Togli 3 ogni volta.'}
 ];
 const codes = [
-  {code:'246',q:'Tre cifre diverse. La prima è 2; la seconda è il doppio della prima; la terza è la somma delle prime due.',hint:'La seconda cifra è 4.'},
-  {code:'735',q:'La cifra centrale è 3. La prima supera l’ultima di 2. La somma delle tre cifre è 15.',hint:'Prima e ultima sommano 12.'},
-  {code:'482',q:'La seconda cifra è il doppio della prima. L’ultima è metà della prima. La somma è 14.',hint:'Prova una prima cifra pari.'},
-  {code:'618',q:'La somma delle cifre è 15. La prima è 6 volte la seconda. La terza supera la prima di 2.',hint:'Se la seconda è x, la somma è 13x + 2.'}
+  {code:'123',q:'Scrivi il codice formato da 1, 2 e 3, in ordine crescente.',hint:'Inizia con 1, poi 2.'},
+  {code:'246',q:'La prima cifra è 2, la seconda è 4 e la terza è 4 + 2. Qual è il codice?',hint:'4 + 2 = 6.'},
+  {code:'357',q:'La prima cifra è 3. La seconda è 3 + 2. La terza è 5 + 2.',hint:'Le ultime due cifre sono 5 e 7.'},
+  {code:'864',q:'Parti da 8 e togli 2 per ottenere ciascuna delle altre due cifre.',hint:'8, poi 6, poi ancora 2 in meno.'}
 ];
 const words = [
-  {word:'BACIO',letters:'O I B A C',hint:'Un piccolo gesto che dice molto.'},
-  {word:'SEGRETO',letters:'E T O S R G E',hint:'Qualcosa che resta tra noi.'},
-  {word:'COMPLICITÀ',letters:'I C À O T L M I C P',hint:'Quando basta uno sguardo per capirsi.'},
-  {word:'MERAVIGLIA',letters:'G A M I L E V A R I',hint:'Lo stupore davanti a qualcosa di bellissimo.'}
+  {word:'BACIO',letters:'A B C I O',hint:'Un gesto d’affetto che si dà con le labbra.'},
+  {word:'AMORE',letters:'M A O R E',hint:'Il sentimento che ci unisce.'},
+  {word:'CUORE',letters:'U C O R E',hint:'Batte nel petto.'},
+  {word:'SORRISO',letters:'O S R R I S O',hint:'Lo fai con la bocca quando sei felice.'}
 ];
 const riddles = [
-  {q:'Hai due monete che insieme valgono 30 centesimi. Una non è da 10 centesimi. Quali sono?',options:['15 e 15','20 e 10','25 e 5','30 e 0'],answer:'20 e 10',hint:'Solo una delle due monete non è da 10.'},
-  {q:'Tre amiche, Ada, Bea e Cleo, sono in fila. Ada non è prima, Cleo non è ultima, Bea è dietro Ada. Chi è al centro?',options:['Ada','Bea','Cleo','Non si può sapere'],answer:'Ada',hint:'Ada può essere solo seconda.'},
-  {q:'Una scatola contiene solo calze nere e bianche. Al buio, quante ne devi prendere come minimo per essere certa di avere una coppia dello stesso colore?',options:['2','3','4','5'],answer:'3',hint:'Nel caso peggiore le prime due sono diverse.'},
-  {q:'Una ninfea raddoppia la superficie coperta ogni giorno. Se copre tutto il lago il giorno 30, quando ne copre esattamente un quarto?',options:['Giorno 15','Giorno 28','Giorno 29','Giorno 27'],answer:'Giorno 28',hint:'Torna indietro di due raddoppi.'}
+  {q:'Hai 5 caramelle e ne regali 2. Quante te ne restano?',options:['2','3','4','5'],answer:'3',hint:'Fai 5 meno 2.'},
+  {q:'Quale giorno viene subito dopo il venerdì?',options:['Lunedì','Giovedì','Sabato','Domenica'],answer:'Sabato',hint:'È il primo giorno del fine settimana.'},
+  {q:'In una stanza ci sono 2 sedie e 3 tavoli. Quanti mobili ci sono in tutto?',options:['4','5','6','7'],answer:'5',hint:'Somma 2 e 3.'},
+  {q:'Sono le 15:00. Tra due ore che ora sarà?',options:['14:00','16:00','17:00','18:00'],answer:'17:00',hint:'Aggiungi 2 a 15.'}
 ];
 export const GAME_TYPES = ['memory','sequence','code','word','visual','riddle'];
 export function challengeFor(day) {
@@ -40,7 +42,7 @@ export function createChallenge(day) {
     return {id,type,level,cards};
   }
   if(type==='visual') return {id,type,level,sequence:Array.from({length:level+2},()=>randomInt(9))};
-  return {id,type,level,data};
+  return {id,type,level,data,questionVersion:QUESTION_VERSION};
 }
 export function publicChallenge(c) {
   if(c.type==='memory'||c.type==='visual') return c;

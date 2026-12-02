@@ -1,5 +1,5 @@
 import { calendarState, available } from '../../server/calendar-state.js';
-import { createChallenge, publicChallenge, verifyAnswer } from '../../server/game-rules.js';
+import { createChallenge, publicChallenge, verifyAnswer, QUESTION_VERSION } from '../../server/game-rules.js';
 import webpush from 'web-push';
 import { vapidPair,prepareWebPush,validSubscription,getSubscription,putSubscription,deleteSubscription,lastTestAt,markTestAt,validDevice,solvedDays,markSolved,getChallenge,putChallenge } from '../../server/store.js';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -17,7 +17,7 @@ export default async function handler(request){
       const {day,challengeId,answer}=await bodyOf(request);if(!Number.isInteger(day)||day<2||day>24)return json({error:'Giorno non valido'},400);
       if(!available(day))return json({error:'Indizio non ancora disponibile'},403);
       const solved=await solvedDays(token);if(solved.has(day))return json({ok:true,state:calendarState(new Date(),solved)});
-      if(path==='/game/challenge'){let c=await getChallenge(token,day);if(!c){c=createChallenge(day);await putChallenge(token,day,c);}return json({ok:true,challenge:publicChallenge(c)});}
+      if(path==='/game/challenge'){let c=await getChallenge(token,day);if(!c||(c.type!=='memory'&&c.type!=='visual'&&c.questionVersion!==QUESTION_VERSION)){c=createChallenge(day);await putChallenge(token,day,c);}return json({ok:true,challenge:publicChallenge(c)});}
       const c=await getChallenge(token,day);if(!c||challengeId!==c.id)return json({ok:false,message:'Riapri la sfida per aggiornarla.'},409);
       if(!verifyAnswer(c,answer))return json({ok:false,message:'Non ancora. Riprova!'});
       await markSolved(token,day);solved.add(day);return json({ok:true,state:calendarState(new Date(),solved)});

@@ -14,10 +14,11 @@ export function mountGame(root, challenge, verify, onWin) {
   const feedback=el('p','game-feedback','');feedback.setAttribute('role','status');
   const hint=el('p','game-hint','');hint.hidden=true;
   let hintText=data?.hint||'';
+  if(type==='word'&&hintText){hint.hidden=false;hint.textContent='Suggerimento: '+hintText;}
   function fail(message='Non ancora. Riprova!'){
     errors++;feedback.textContent=message;feedback.className='game-feedback game-error';
     area.classList.remove('game-shake');void area.offsetWidth;area.classList.add('game-shake');
-    if(errors>=3){hint.hidden=false;hint.textContent='Suggerimento: '+hintText;}
+    if(errors>=(data?.hint?1:3)){hint.hidden=false;hint.textContent='Suggerimento: '+hintText;}
   }
   async function submitAnswer(answer){
     if(!alive||won||submitting)return;submitting=true;feedback.textContent='Verifica in corso…';
