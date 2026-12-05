@@ -39,6 +39,9 @@ export function scheduleForDate(dateKey) {
     const span = dateKey < "2026-12-02" ? 840 : 1375;
     teaseMinute = start + ((teaseMinute - start + 180) % span);
   }
+  if (dateKey === '2026-12-05') {
+  teaseMinute = 19 * 60;
+}
   return { clueMinute, teaseMinute, teaserIndex: (slotFor(dateKey, 'frase') / 5) % teasingMessages.length };
 }
 
